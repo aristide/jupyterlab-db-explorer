@@ -475,23 +475,29 @@ Custom variables are stored in `~/.database/variables.json`.
 ### Open as DataFrame
 
 **Open as DataFrame** writes the code that reads a table, or the last query of
-a SQL console, into pandas, in a new cell below the active cell of the notebook
-you worked in last. Hover over a table in the tree and click its table button,
-or choose **Open as DataFrame** in its context menu; in a SQL console, click
-the table button of the toolbar. With no notebook open, the code goes to the
-clipboard.
+a SQL console, into a DataFrame, in a new cell below the active cell of the
+notebook you worked in last. Hover over a table in the tree and click its table
+button, or choose **Open as DataFrame** in its context menu; in a SQL console,
+click the table button of the toolbar. With no notebook open, the code goes to
+the clipboard.
 
 ```python
 from jupyterlab_db_explorer.kernel import read_table
 
-orders = read_table("warehouse", "orders", schema="sales", limit=10_000)
+orders = read_table("warehouse", "orders", schema="sales", limit=10_000, backend="pandas")
 ```
 
 ```python
 from jupyterlab_db_explorer.kernel import read_sql
 
-df = read_sql("warehouse", "SELECT region, count(*) FROM sales.orders GROUP BY region")
+df = read_sql("warehouse", "SELECT region, count(*) FROM sales.orders GROUP BY region", backend="polars")
 ```
+
+The **DataFrame library** setting, in the Settings Editor under
+jupyterlab-db-explorer, picks the library of the frame: `pandas` by default,
+`polars`, `pyarrow`, `modin` or `cudf`. pandas and Polars read the rows with
+their own readers. The other libraries also need `narwhals` in the kernel's
+environment.
 
 The cell runs in the notebook's kernel, and opens the same connection as the
 panel, by its name: from `~/.database/db_conf.json`, the `DB_*` environment
@@ -502,7 +508,8 @@ in the panel. A table reads at most 10,000 rows unless you change `limit`, and
 `limit=None` reads them all.
 
 The kernel's environment needs this package, the database's driver (the
-extras above) and pandas: `pip install "jupyterlab-db-explorer[dataframe]"`.
+extras above) and the library of the frame. For pandas:
+`pip install "jupyterlab-db-explorer[dataframe]"`.
 `jupyterlab_db_explorer.kernel` imports neither the Jupyter server nor the
 panel's handlers.
 
@@ -520,11 +527,12 @@ importing it:
   console takes as it is.
 - **The command** `sql:open-as-dataframe`, with the arguments `connection`,
   and either `table`, `schema` and `catalog`, or `sql` and `database`. Optional:
-  `limit` (a number, or `null` for every row) and `name`, the variable of the
-  frame.
+  `limit` (a number, or `null` for every row), `name`, the variable of the
+  frame, and `backend`, its library (the DataFrame library setting by default).
 - **The Python API** in `jupyterlab_db_explorer.kernel`:
   `connect(connection, database=None)` returns an SQLAlchemy engine;
-  `read_sql` and `read_table` return DataFrames;
+  `read_sql` and `read_table` return a DataFrame of the library that `backend`
+  names;
   `table_sql(dialect, table, schema=None, catalog=None, limit=None)` returns
   the statement that `read_table` runs, and the database to connect to.
 

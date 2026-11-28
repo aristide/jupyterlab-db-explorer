@@ -1,6 +1,6 @@
 /**
  * "Open as DataFrame": the notebook code that reads a table or a query of the
- * explorer into pandas, through `jupyterlab_db_explorer.kernel`, and the drag
+ * explorer into a DataFrame, through `jupyterlab_db_explorer.kernel`, and the drag
  * data of a table row. Other extensions use both without importing this
  * package: they read the drag data under `TABLE_MIME`, and run the command
  * `sql:open-as-dataframe` or write the same Python themselves (README).
@@ -11,6 +11,12 @@ export const TABLE_MIME = 'application/x-jupyterlab-db-explorer-table+json';
 
 /** The rows a table's DataFrame reads unless the code says otherwise. */
 export const DEFAULT_LIMIT = 10000;
+
+/**
+ * The library of a frame unless the "DataFrame library" setting or the caller
+ * names another: "polars", or any other backend of narwhals, such as "pyarrow".
+ */
+export const DEFAULT_BACKEND = 'pandas';
 
 /** A table of the explorer: the connection's name and the levels above it. */
 export interface ITableRef {
@@ -95,18 +101,21 @@ function call(name: string, args: string[]): string {
 }
 
 /**
- * The cell that reads a table or a query into a frame. A table reads at most
+ * The cell that reads a table or a query into a frame of the library that
+ * `backend` names, `DEFAULT_BACKEND` unless given. A table reads at most
  * `limit` rows, `DEFAULT_LIMIT` unless given, and all of them with `null`.
  */
 export function dataframeCode(
   source: DataFrameSource,
-  options: { limit?: number | null; name?: string } = {}
+  options: { limit?: number | null; name?: string; backend?: string } = {}
 ): string {
+  const backend = `backend=${pyString(options.backend ?? DEFAULT_BACKEND)}`;
   if ('sql' in source) {
     const args = [pyString(source.connection), pySql(source.sql)];
     if (source.database) {
       args.push(`database=${pyString(source.database)}`);
     }
+    args.push(backend);
     const name = options.name ?? 'df';
     return (
       'from jupyterlab_db_explorer.kernel import read_sql\n\n' +
@@ -124,6 +133,7 @@ export function dataframeCode(
   if (limit !== null) {
     args.push(`limit=${String(limit).replace(/\B(?=(\d{3})+$)/g, '_')}`);
   }
+  args.push(backend);
   const name = options.name ?? frameName(source.table);
   return (
     'from jupyterlab_db_explorer.kernel import read_table\n\n' +

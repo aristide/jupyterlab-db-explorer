@@ -39,7 +39,10 @@ test = [
     "pytest-cov",
     "pytest-jupyter[server]>=0.6.0",
     "hvac",
-    "pandas"
+    "pandas",
+    "polars",
+    "narwhals",
+    "pyarrow"
 ]
 mysql = ["pymysql>=1.0"]
 pgsql = ["psycopg2"]
@@ -50,7 +53,7 @@ trino = ["trino"]
 starrocks = ["pymysql>=1.0"]
 sqlserver = ["pyodbc"]
 vault = ["hvac"]
-# For "Open as DataFrame": pandas in the kernel's environment.
+# For "Open as DataFrame" with its default library: pandas in the kernel's environment.
 dataframe = ["pandas"]
 
 [tool.hatch.version]

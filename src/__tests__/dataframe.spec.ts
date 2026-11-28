@@ -17,7 +17,13 @@ describe('Open as DataFrame', () => {
       })
     ).toBe(
       'from jupyterlab_db_explorer.kernel import read_table\n\n' +
-        'orders = read_table("warehouse", "Orders", schema="sales", limit=10_000)'
+        'orders = read_table(\n' +
+        '    "warehouse",\n' +
+        '    "Orders",\n' +
+        '    schema="sales",\n' +
+        '    limit=10_000,\n' +
+        '    backend="pandas",\n' +
+        ')'
     );
   });
 
@@ -29,7 +35,19 @@ describe('Open as DataFrame', () => {
       )
     ).toBe(
       'from jupyterlab_db_explorer.kernel import read_table\n\n' +
-        'events = read_table("lake", "events", schema="raw", catalog="hive")'
+        'events = read_table("lake", "events", schema="raw", catalog="hive", backend="pandas")'
+    );
+  });
+
+  it('writes the library of the frame that the options name', () => {
+    expect(
+      dataframeCode(
+        { connection: 'clinic', table: 'sites' },
+        { backend: 'polars' }
+      )
+    ).toBe(
+      'from jupyterlab_db_explorer.kernel import read_table\n\n' +
+        'sites = read_table("clinic", "sites", limit=10_000, backend="polars")'
     );
   });
 
@@ -48,6 +66,7 @@ describe('Open as DataFrame', () => {
         '    "FROM sales.orders\\n"\n' +
         '    "WHERE note = \\"a\\\\b\\"",\n' +
         '    database="shop",\n' +
+        '    backend="pandas",\n' +
         ')'
     );
   });
@@ -64,6 +83,7 @@ describe('Open as DataFrame', () => {
         '    "clinic",\n' +
         '    "SELECT *\\n"\n' +
         '    "FROM \\"sites\\" t LIMIT 200",\n' +
+        '    backend="pandas",\n' +
         ')'
     );
   });

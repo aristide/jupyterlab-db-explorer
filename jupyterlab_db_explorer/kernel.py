@@ -1,10 +1,10 @@
-"""Read a table or a query of DB Explorer into pandas, from a kernel.
+"""Read a table or a query of DB Explorer into a DataFrame, from a kernel.
 
 A notebook reaches the connections of the DB Explorer panel by their names::
 
     from jupyterlab_db_explorer.kernel import read_table
 
-    orders = read_table("warehouse", "orders", schema="sales", limit=10_000)
+    orders = read_table("warehouse", "orders", schema="sales", limit=10_000, backend="pandas")
 
 The connection comes from the same configuration that the Jupyter server
 reads: the connections file (``~/.database/db_conf.json``), the ``DB_*``
@@ -12,15 +12,22 @@ environment variables and vault references. A password that the panel keeps
 only in the server's memory is not in the kernel's process, so the kernel asks
 for it once, with ``getpass``, and keeps it for the session.
 
+``backend`` names the library of the frame. pandas and Polars read the rows
+with their own readers. Any other library that narwhals supports, such as
+"pyarrow", gets its frame from :func:`narwhals.from_dict`.
+
 "Open as DataFrame" in the panel writes this code into a notebook cell. Other
 extensions can write it too: :func:`table_sql` gives the statement that
 :func:`read_table` runs.
 
 This module imports neither the Jupyter server nor the handlers, so a kernel
-needs only this package, SQLAlchemy, the database's driver and pandas.
+needs only this package, SQLAlchemy, the database's driver and the library of
+the frame.
 """
 
+import functools
 import getpass
+import importlib
 
 from . import engine, variables
 
@@ -95,33 +102,66 @@ def connect(connection, database=None):
     return eng
 
 
-def _read(connection, sql, database, params, kwargs):
+def _module(name, backend):
     try:
-        import pandas as pd
+        return importlib.import_module(name)
     except ImportError as error:
-        raise ImportError("Reading into a DataFrame needs pandas in the kernel's environment") from error
+        raise ImportError(f"backend={backend!r} needs {name} in the kernel's environment") from error
+
+
+def _read_rows(nw, backend, sql, conn, **kwargs):
+    # The SQL console runs a query this way too, so the query reads the same in both.
+    result = conn.exec_driver_sql(sql)
+    names = list(result.keys())
+    twice = [name for name in names if names.count(name) > 1]
+    if twice:
+        raise ValueError(f"The query returns the column {twice[0]!r} more than once: give each column its own name")
+    rows = result.fetchall()
+    columns = {name: [row[i] for row in rows] for i, name in enumerate(names)}
+    return nw.from_dict(columns, backend=backend, **kwargs).to_native()
+
+
+def _read_polars(pl, sql, conn, **kwargs):
+    # The driver's connection, so that Polars runs the query as the SQL console does; Polars 1
+    # also needs greenlet for a SQLAlchemy one (https://github.com/pola-rs/polars/issues/29708).
+    return pl.read_database(sql, conn.connection.dbapi_connection, **kwargs)
+
+
+def _reader(backend):
+    """The function that reads ``(sql, conn, **kwargs)`` into a frame of ``backend``."""
+    if backend == "pandas":
+        return _module("pandas", backend).read_sql_query
+    if backend == "polars":
+        return functools.partial(_read_polars, _module("polars", backend))
+    return functools.partial(_read_rows, _module("narwhals", backend), backend)
+
+
+def _read(connection, sql, database, backend, kwargs):
+    read = _reader(backend)
     with connect(connection, database).connect() as conn:
-        return pd.read_sql_query(sql, conn, params=params, **kwargs)
+        return read(sql, conn, **kwargs)
 
 
-def read_sql(connection, sql, *, database=None, params=None, **kwargs):
+def read_sql(connection, sql, *, database=None, backend="pandas", **kwargs):
     """The result of a query on a connection of the DB Explorer panel, as a DataFrame.
 
     ``${name}`` in the query is replaced as the panel replaces it: by a
     variable of the Variables panel, or else by the environment variable.
-    Other keyword arguments go to :func:`pandas.read_sql_query`.
+    ``backend`` is the library of the frame. Other keyword arguments go to its
+    reader: :func:`pandas.read_sql_query`, :func:`polars.read_database`, or
+    :func:`narwhals.from_dict` for any other library.
     """
-    return _read(connection, variables.resolve(sql), database, params, kwargs)
+    return _read(connection, variables.resolve(sql), database, backend, kwargs)
 
 
-def read_table(connection, table, *, schema=None, catalog=None, limit=None, database=None, **kwargs):
+def read_table(connection, table, *, schema=None, catalog=None, limit=None, database=None, backend="pandas", **kwargs):
     """A table of a connection of the DB Explorer panel, as a DataFrame.
 
     ``schema`` and ``catalog`` are the levels above the table in the panel's
-    tree. ``limit`` caps the rows read, and ``None`` reads them all. Other
-    keyword arguments go to :func:`pandas.read_sql_query`.
+    tree. ``limit`` caps the rows read, and ``None`` reads them all.
+    ``backend`` and the other keyword arguments are as in :func:`read_sql`.
     """
     sql, catalog_database = table_sql(
         _info(connection)["db_type"], table, schema=schema, catalog=catalog, limit=limit
     )
-    return _read(connection, sql, database or catalog_database, None, kwargs)
+    return _read(connection, sql, database or catalog_database, backend, kwargs)

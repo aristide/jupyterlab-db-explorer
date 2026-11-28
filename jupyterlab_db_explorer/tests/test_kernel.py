@@ -56,6 +56,42 @@ def test_read_sql_replaces_variables_as_the_panel_does(lite, monkeypatch):
     assert frame["id"].tolist() == [2, 3]
 
 
+def test_read_table_reads_into_a_polars_frame(lite):
+    polars = pytest.importorskip("polars")
+    frame = kernel.read_table("lite", "orders", limit=2, backend="polars")
+    assert isinstance(frame, polars.DataFrame)
+    assert frame["id"].to_list() == [1, 2]
+
+
+def test_read_table_reads_into_a_pyarrow_table_through_narwhals(lite):
+    pyarrow = pytest.importorskip("pyarrow")
+    pytest.importorskip("narwhals")
+    frame = kernel.read_table("lite", "orders", limit=2, backend="pyarrow")
+    assert isinstance(frame, pyarrow.Table)
+    assert frame.column("id").to_pylist() == [1, 2]
+
+
+def test_a_query_without_rows_keeps_its_columns_through_narwhals(lite):
+    pytest.importorskip("pyarrow")
+    pytest.importorskip("narwhals")
+    frame = kernel.read_sql("lite", "SELECT id, amount FROM orders WHERE amount > 100", backend="pyarrow")
+    assert frame.column_names == ["id", "amount"]
+    assert frame.num_rows == 0
+
+
+def test_a_column_name_twice_in_a_query_raises_through_narwhals(lite):
+    pytest.importorskip("pyarrow")
+    pytest.importorskip("narwhals")
+    with pytest.raises(ValueError, match="column 'id' more than once"):
+        kernel.read_sql("lite", "SELECT id, id FROM orders", backend="pyarrow")
+
+
+def test_a_missing_library_is_named(lite, monkeypatch):
+    monkeypatch.setitem(sys.modules, "polars", None)
+    with pytest.raises(ImportError, match="backend='polars' needs polars"):
+        kernel.read_table("lite", "orders", backend="polars")
+
+
 def test_an_unknown_connection_says_so(lite):
     with pytest.raises(LookupError, match="no connection named 'nope'"):
         kernel.read_table("nope", "orders")

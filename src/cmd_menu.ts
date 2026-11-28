@@ -5,7 +5,7 @@ import { ReadonlyPartialJSONObject } from '@lumino/coreutils';
 import { ISignal } from '@lumino/signaling';
 import { Menu, Widget } from '@lumino/widgets';
 import { TranslationBundle } from '@jupyterlab/translation';
-import { DataFrameSource, dataframeCode } from './dataframe';
+import { DEFAULT_BACKEND, DataFrameSource, dataframeCode } from './dataframe';
 import { SqlModel } from './model';
 
 export enum CommandIDs {
@@ -13,10 +13,11 @@ export enum CommandIDs {
   sqlNewConn = 'sql:newconn',
   sqlClearPass = 'sql:clearpass',
   /**
-   * Read a table or a query into pandas, in a new cell below the active cell
-   * of the notebook the analyst worked in last. Arguments: `connection`, and
-   * either `table` with `schema` and `catalog`, or `sql` with `database`;
-   * `limit` for a table (null reads every row) and `name` for the variable.
+   * Read a table or a query into a DataFrame, in a new cell below the active
+   * cell of the notebook the analyst worked in last. Arguments: `connection`,
+   * and either `table` with `schema` and `catalog`, or `sql` with `database`;
+   * `limit` for a table (null reads every row), `name` for the variable and
+   * `backend` for the library, the "DataFrame library" setting by default.
    * Other extensions can run it (README).
    */
   openAsDataFrame = 'sql:open-as-dataframe'
@@ -63,7 +64,8 @@ function sourceOf(args: ReadonlyPartialJSONObject): DataFrameSource | null {
 export function addCommands(
   app: JupyterFrontEnd,
   model: SqlModel,
-  trans: TranslationBundle
+  trans: TranslationBundle,
+  dataframeBackend: () => string = () => DEFAULT_BACKEND
 ): void {
   const { commands } = app;
 
@@ -98,7 +100,9 @@ export function addCommands(
 
   commands.addCommand(CommandIDs.openAsDataFrame, {
     label: trans.__('Open as DataFrame'),
-    caption: trans.__('Read it into pandas, in a new cell of the notebook'),
+    caption: trans.__(
+      'Read it into a DataFrame, in a new cell of the notebook'
+    ),
     execute: async args => {
       const source = sourceOf(args);
       if (!source) {
@@ -113,7 +117,11 @@ export function addCommands(
             : typeof args.limit === 'number'
               ? args.limit
               : undefined,
-        name: typeof args.name === 'string' ? args.name : undefined
+        name: typeof args.name === 'string' ? args.name : undefined,
+        backend:
+          typeof args.backend === 'string' && args.backend
+            ? args.backend
+            : dataframeBackend()
       });
       const current = app.shell.currentWidget;
       const notebook = isNotebook(current)
