@@ -3,6 +3,14 @@
   "title": "jupyterlab-db-explorer",
   "description": "jupyterlab-db-explorer settings.",
   "type": "object",
-  "properties": {},
+  "properties": {
+    "dataframeBackend": {
+      "title": "DataFrame library",
+      "description": "The library of the frame that Open as DataFrame writes code for. A library other than pandas and polars also needs narwhals in the kernel's environment.",
+      "type": "string",
+      "enum": ["pandas", "polars", "pyarrow", "modin", "cudf"],
+      "default": "pandas"
+    }
+  },
   "additionalProperties": false
 }

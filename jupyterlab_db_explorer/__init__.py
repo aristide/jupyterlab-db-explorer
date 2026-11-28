@@ -1,6 +1,15 @@
 from ._version import __version__
-from .handlers import setup_handlers
 from . import db
+
+
+def __getattr__(name):
+    # The handlers import the Jupyter server: a kernel that imports
+    # jupyterlab_db_explorer.kernel does not need them.
+    if name == "setup_handlers":
+        from .handlers import setup_handlers
+
+        return setup_handlers
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 def _jupyter_labextension_paths():
     return [{
@@ -21,6 +30,8 @@ def _load_jupyter_server_extension(server_app):
     server_app: jupyterlab.labapp.LabApp
         JupyterLab application instance
     """
+    from .handlers import setup_handlers
+
     setup_handlers(server_app.web_app)
     name = "jupyterlab_db_explorer"
     server_app.log.info(f"Registered {name} server extension")

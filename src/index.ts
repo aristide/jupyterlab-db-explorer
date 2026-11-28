@@ -23,6 +23,7 @@ import { askPasswd } from './components/ask_pass';
 import { IPass, IDBConn } from './interfaces';
 
 import { addCommands, createMenu } from './cmd_menu';
+import { DEFAULT_BACKEND } from './dataframe';
 import {
   setup_sql_console,
   SqlConsoleWidget,
@@ -67,10 +68,17 @@ function activate(
     fileBrowser
   };
 
+  let dataframeBackend = DEFAULT_BACKEND;
   if (settingRegistry) {
     settingRegistry
       .load(plugin.id)
       .then(settings => {
+        const readBackend = () => {
+          dataframeBackend = settings.get('dataframeBackend')
+            .composite as string;
+        };
+        readBackend();
+        settings.changed.connect(readBackend);
         console.log(
           trans.__('jupyterlab-db-explorer settings loaded:'),
           settings.composite
@@ -101,7 +109,7 @@ function activate(
     // The ConnForm in the panel handles showing the error.
   });
 
-  addCommands(app, model, trans);
+  addCommands(app, model, trans, () => dataframeBackend);
 
   // Add a menu for the plugin
   if (mainMenu && app.version.split('.').slice(0, 2).join('.') < '3.7') {
