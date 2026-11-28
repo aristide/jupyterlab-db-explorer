@@ -10,6 +10,8 @@ import { IDbItem, ConnType } from '../interfaces';
 import { IJpServices } from '../JpServices';
 import { queryIcon, deleteIcon } from '../icons';
 import { newSqlConsole } from '../sqlConsole';
+import { CommandIDs } from '../cmd_menu';
+import { ITableRef, setTableDrag } from '../dataframe';
 import { tablePreviewSql } from './previewSql';
 import { buildVisibleRows, TreeRow, pathKey } from './treeModel';
 
@@ -578,6 +580,9 @@ export class DbTree extends React.Component<IDbTreeProps, IDbTreeState> {
     const classBase = `d4n-tv__row is-${this._rowTypeClass(row)}`;
     const cls = `${classBase}${isSelected ? ' is-selected' : ''}`;
     const isLeaf = !row.hasChildren;
+    // A table row drags its reference, for a notebook cell, a SQL console or
+    // another extension (TABLE_MIME in ../dataframe.ts).
+    const table = this._tableRef(row);
     return (
       <div
         key={row.pathKey}
@@ -588,6 +593,8 @@ export class DbTree extends React.Component<IDbTreeProps, IDbTreeState> {
         onClick={this._onRowClick(row)}
         onContextMenu={this._onRowContextMenu(row)}
         title={this._rowTitle(row)}
+        draggable={table !== null}
+        onDragStart={table ? this._onRowDragStart(table) : undefined}
       >
         <span className="d4n-tv__indent" aria-hidden="true">
           {Array.from({ length: row.depth }).map((_, i) => (
@@ -703,6 +710,15 @@ export class DbTree extends React.Component<IDbTreeProps, IDbTreeState> {
           >
             <Glyph name="copy" size={12} />
           </button>
+          <button
+            type="button"
+            className="d4n-tv-mini"
+            aria-label={trans.__('Open as DataFrame')}
+            title={trans.__('Open as DataFrame')}
+            onClick={this._onHoverDataFrame(row)}
+          >
+            <Glyph name="table" size={12} />
+          </button>
         </span>
       );
     }
@@ -775,6 +791,46 @@ export class DbTree extends React.Component<IDbTreeProps, IDbTreeState> {
       const fq = [catalog, schema, row.item.name].filter(Boolean).join('.');
       Clipboard.copyToSystem(fq);
     };
+
+  private _onHoverDataFrame =
+    (row: TreeRow) => (ev: React.MouseEvent<HTMLButtonElement, MouseEvent>) => {
+      ev.stopPropagation();
+      this._openAsDataFrame(row);
+    };
+
+  /** The table that a row stands for, or null for any other row. */
+  private _tableRef(row: TreeRow): ITableRef | null {
+    if (row.kind !== 'real' || row.item?.type !== 'table') {
+      return null;
+    }
+    const connection = row.ancestors[0]?.name || '';
+    const conn = getSqlModel()
+      .get_list([])
+      .find(c => c.name === connection);
+    return {
+      connection,
+      catalog: row.ancestors.find(a => a.type === 'catalog')?.name,
+      schema: row.ancestors.find(a => a.type === 'db')?.name,
+      table: row.item.name,
+      dialect: conn?.subtype
+    };
+  }
+
+  private _onRowDragStart =
+    (table: ITableRef) => (ev: React.DragEvent<HTMLDivElement>) => {
+      setTableDrag(ev.dataTransfer, table);
+    };
+
+  private _openAsDataFrame(row: TreeRow): void {
+    const table = this._tableRef(row);
+    if (table) {
+      // JSON drops the levels a connection does not have.
+      void this.props.jp_services.app.commands.execute(
+        CommandIDs.openAsDataFrame,
+        JSON.parse(JSON.stringify(table))
+      );
+    }
+  }
 
   private _onHoverCopyName =
     (row: TreeRow) => (ev: React.MouseEvent<HTMLButtonElement, MouseEvent>) => {
@@ -1065,8 +1121,13 @@ export class DbTree extends React.Component<IDbTreeProps, IDbTreeState> {
         icon: copyIcon.bindprops({ stylesheet: 'menuItem' }),
         execute: () => Clipboard.copyToSystem(fqName)
       });
+      commands.addCommand('open-dataframe', {
+        label: trans.__('Open as DataFrame'),
+        execute: () => this._openAsDataFrame(row)
+      });
       menu.addItem({ command: 'open-console' });
       menu.addItem({ command: 'copy-name' });
+      menu.addItem({ command: 'open-dataframe' });
       return menu;
     }
 

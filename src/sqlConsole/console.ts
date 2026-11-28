@@ -26,10 +26,12 @@ import {
   saveIcon,
   runIcon,
   stopIcon,
+  tableRowsIcon,
   textEditorIcon
 } from '@jupyterlab/ui-components';
 
 import { IJpServices } from '../JpServices';
+import { CommandIDs } from '../cmd_menu';
 import { sqlIcon as queryIcon, sqlScIcon } from '../icons';
 import { QueryModel, IQueryModel } from '../model';
 import { ITableData } from '../interfaces';
@@ -234,12 +236,33 @@ export class SqlConsoleWidget extends SplitPanel {
     this.resultsTable.clear();
     const rc = await this.queryModel.query(sql);
     this._is_running = false;
+    if (rc.status === 'OK') {
+      this.lastSql = sql;
+    }
     if (rc.status === 'OK' && rc.data !== undefined) {
       const data = rc.data as ITableData;
       this.resultsTable.setData(data, this.queryModel);
     }
   };
 
+  /**
+   * Read the last query that ran, or else the statement at the cursor, into
+   * pandas in a new notebook cell (`sql:open-as-dataframe`).
+   */
+  openAsDataFrame = async (): Promise<void> => {
+    const sql = this.lastSql || this.editor.sql;
+    if (!sql.trim() || !this.queryModel.dbid) {
+      return;
+    }
+    await this._jp_services.app.commands.execute(CommandIDs.openAsDataFrame, {
+      connection: this.queryModel.dbid,
+      sql,
+      ...(this.queryModel.schema ? { database: this.queryModel.schema } : {})
+    });
+  };
+
+  /** The statement of the last query that ran without an error. */
+  lastSql = '';
   readonly editor: IEditor;
   readonly queryModel: IQueryModel;
   readonly resultsTable: ResultsTable;
@@ -347,6 +370,16 @@ export function setup_sql_console(
           icon: stopIcon,
           onClick: () => sqlConsole.stop(),
           tooltip: trans.__('Stop Query')
+        })
+      },
+      {
+        name: 'dataframe',
+        widget: new ToolbarButton({
+          icon: tableRowsIcon,
+          onClick: () => void sqlConsole.openAsDataFrame(),
+          tooltip: trans.__(
+            'Open as DataFrame: read the last query into pandas, in a new notebook cell'
+          )
         })
       },
       {

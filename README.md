@@ -10,6 +10,7 @@ A JupyterLab extension for browsing database objects and running SQL queries. Su
 
 - Browse and navigate data objects (tables, views, columns) using a tree structure.
 - Run SQL statements directly in JupyterLab and view results.
+- Open a table, or the result of a query, as a pandas DataFrame in a notebook cell.
 - Support for multiple databases: MySQL, PostgreSQL, Hive, Trino, SQLite, Oracle, StarRocks, SQL Server.
 - Edit annotations for data objects with local and shared (team database) modes.
 
@@ -470,6 +471,62 @@ undefined variable(s). A `${...}` whose contents are not a valid identifier
 (e.g. `${bad name}`) is left untouched.
 
 Custom variables are stored in `~/.database/variables.json`.
+
+### Open as DataFrame
+
+**Open as DataFrame** writes the code that reads a table, or the last query of
+a SQL console, into pandas, in a new cell below the active cell of the notebook
+you worked in last. Hover over a table in the tree and click its table button,
+or choose **Open as DataFrame** in its context menu; in a SQL console, click
+the table button of the toolbar. With no notebook open, the code goes to the
+clipboard.
+
+```python
+from jupyterlab_db_explorer.kernel import read_table
+
+orders = read_table("warehouse", "orders", schema="sales", limit=10_000)
+```
+
+```python
+from jupyterlab_db_explorer.kernel import read_sql
+
+df = read_sql("warehouse", "SELECT region, count(*) FROM sales.orders GROUP BY region")
+```
+
+The cell runs in the notebook's kernel, and opens the same connection as the
+panel, by its name: from `~/.database/db_conf.json`, the `DB_*` environment
+variables and vault references. A password that the panel keeps only in the
+server's memory is not in the kernel, so the kernel asks for it once
+(`getpass`), and keeps it for the session. `${name}` in a query is replaced as
+in the panel. A table reads at most 10,000 rows unless you change `limit`, and
+`limit=None` reads them all.
+
+The kernel's environment needs this package, the database's driver (the
+extras above) and pandas: `pip install "jupyterlab-db-explorer[dataframe]"`.
+`jupyterlab_db_explorer.kernel` imports neither the Jupyter server nor the
+panel's handlers.
+
+### For other extensions
+
+Three stable points let another JupyterLab extension use the explorer without
+importing it:
+
+- **Drag and drop.** A table row drags JSON under
+  `application/x-jupyterlab-db-explorer-table+json`:
+  `{"connection": ..., "catalog": ..., "schema": ..., "table": ..., "dialect": ...}`.
+  `catalog` and `schema` are there only when the tree has those levels;
+  `dialect` is the connection's type code (see "Database Type Codes"). The row
+  also drags the qualified name as `text/plain`, which a code cell or a SQL
+  console takes as it is.
+- **The command** `sql:open-as-dataframe`, with the arguments `connection`,
+  and either `table`, `schema` and `catalog`, or `sql` and `database`. Optional:
+  `limit` (a number, or `null` for every row) and `name`, the variable of the
+  frame.
+- **The Python API** in `jupyterlab_db_explorer.kernel`:
+  `connect(connection, database=None)` returns an SQLAlchemy engine;
+  `read_sql` and `read_table` return DataFrames;
+  `table_sql(dialect, table, schema=None, catalog=None, limit=None)` returns
+  the statement that `read_table` runs, and the database to connect to.
 
 ### Edit Comments
 
